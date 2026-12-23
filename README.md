@@ -11,6 +11,8 @@
 > **The Problem:** ~18% of D2C COD orders fail on the first delivery attempt, costing brands **₹150–₹200 per RTO**. Manual NDR calling reaches only ~35% of customers—often too late.  
 > **The Solution:** Reach customers on WhatsApp in **English, Hinglish, Hindi (Devanagari), or Tamil**, resolve the delivery issue with deterministic guardrails, and write back idempotently to the TMS.
 
+![Dellivery NDR Rescue Ops Console](docs/ops-console.png)
+
 ---
 
 ## Architecture
