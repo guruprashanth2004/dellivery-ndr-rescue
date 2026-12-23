@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: ENABLE_EVAL_HOOKS
+        value: "true"
+      - key: TMS_BASE_URL
+        value: https://d2fx6o52qv8n2b.cloudfront.net
+      - key: LLM_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: LLM_MODEL
+        value: openai/gpt-oss-20b
+      - key: TMS_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

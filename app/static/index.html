@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dellivery NDR Rescue — Ops Console & WhatsApp Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <header class="border-b border-slate-800 bg-slate-900/90 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400 font-bold">D</span>
+      <div>
+        <h1 class="text-lg font-semibold tracking-tight">Dellivery NDR Rescue</h1>
+        <p class="text-xs text-slate-400">Live WhatsApp Agent · Idempotent TMS Sync · Human Takeover</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <input id="tmsKeyInput" type="password" placeholder="TMS API Key (for Sync)" class="bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5 text-sm w-56 focus:outline-none focus:border-emerald-500" />
+      <button onclick="syncTMS()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-3.5 py-1.5 rounded-md transition">Sync TMS NDRs</button>
+      <button onclick="openBrandsModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm px-3 py-1.5 rounded-md transition">Brand Rules</button>
+      <button onclick="loadDashboard()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm px-3 py-1.5 rounded-md transition">Refresh</button>
+    </div>
+  </header>
+
+  <!-- Metrics Bar -->
+  <section id="metricsBar" class="grid grid-cols-2 md:grid-cols-6 gap-3 px-6 py-4 border-b border-slate-800 bg-slate-900/40">
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+      <div class="text-xs text-slate-400">Contacted</div>
+      <div id="mContacted" class="text-2xl font-bold mt-1">0</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+      <div class="text-xs text-slate-400">Resolved</div>
+      <div id="mResolved" class="text-2xl font-bold mt-1">0</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+      <div class="text-xs text-slate-400">Rescued %</div>
+      <div id="mRescuedPct" class="text-2xl font-bold text-emerald-400 mt-1">0%</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+      <div class="text-xs text-slate-400">Median Resolve</div>
+      <div id="mMedianTime" class="text-2xl font-bold mt-1">0s</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+      <div class="text-xs text-slate-400">Cost / Rescue</div>
+      <div id="mCost" class="text-2xl font-bold text-sky-400 mt-1">₹0</div>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3">
+      <div class="text-xs text-slate-400">Est. RTO Saved</div>
+      <div id="mSaved" class="text-2xl font-bold text-amber-400 mt-1">₹0</div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="grid grid-cols-1 lg:grid-cols-12 gap-0 h-[calc(100vh-175px)]">
+    <!-- Left: Live NDR Queue -->
+    <section class="lg:col-span-4 border-r border-slate-800 flex flex-col overflow-hidden">
+      <div class="p-3 border-b border-slate-800 flex flex-wrap gap-2 bg-slate-900/60">
+        <input id="searchInput" oninput="loadShipments()" placeholder="Search AWB / Brand / City..." class="bg-slate-800 border border-slate-700 rounded px-2.5 py-1 text-xs flex-1 min-w-[140px]" />
+        <select id="statusFilter" onchange="loadShipments()" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs">
+          <option value="all">All Status</option>
+          <option value="open">Open</option>
+          <option value="rescued">Rescued</option>
+          <option value="rto_confirmed">RTO Confirmed</option>
+          <option value="escalated_to_ops">Escalated / Ops</option>
+          <option value="opted_out">Opted Out</option>
+        </select>
+        <select id="reasonFilter" onchange="loadShipments()" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs">
+          <option value="all">All Reasons</option>
+          <option value="CUSTOMER_NOT_REACHABLE">Not Reachable</option>
+          <option value="ADDRESS_ISSUE">Address Issue</option>
+          <option value="FUTURE_DELIVERY_REQUESTED">Future Delivery</option>
+          <option value="CUSTOMER_REFUSED">Refused</option>
+          <option value="COD_NOT_READY">COD Not Ready</option>
+        </select>
+        <select id="brandFilter" onchange="loadShipments()" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs">
+          <option value="all">All Brands</option>
+        </select>
+      </div>
+      <div id="shipmentList" class="flex-1 overflow-y-auto divide-y divide-slate-800/80"></div>
+    </section>
+
+    <!-- Middle: WhatsApp Chat + Ops Takeover -->
+    <section class="lg:col-span-5 border-r border-slate-800 flex flex-col overflow-hidden bg-slate-950">
+      <div id="chatHeader" class="px-4 py-3 border-b border-slate-800 bg-slate-900/80 flex items-center justify-between gap-2">
+        <div>
+          <div id="activeAwb" class="font-semibold text-sm">Select a shipment</div>
+          <div id="activeMeta" class="text-xs text-slate-400">—</div>
+        </div>
+        <div id="chatControls" class="hidden flex items-center gap-2">
+          <select id="langSelect" onchange="changeLanguage()" class="text-xs px-2 py-1 rounded bg-slate-800 border border-slate-700 text-slate-200 focus:outline-none focus:border-emerald-500"></select>
+          <button id="takeoverBtn" onclick="toggleTakeover()" class="text-xs px-2.5 py-1 rounded bg-amber-600/20 text-amber-300 border border-amber-500/40 hover:bg-amber-600/30">Human Takeover</button>
+          <button onclick="sendReminder()" class="text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-200 hover:bg-slate-700">1x Reminder</button>
+          <button onclick="triggerVoice()" class="text-xs px-2.5 py-1 rounded bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/30">Voice Call</button>
+        </div>
+      </div>
+
+      <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950">
+        <p class="text-sm text-slate-500 text-center mt-10">Pick an AWB on the left to inspect or simulate the WhatsApp conversation.</p>
+      </div>
+
+      <div id="chatComposer" class="hidden p-3 border-t border-slate-800 bg-slate-900/80 space-y-2">
+        <div class="flex gap-2">
+          <input id="simCustomerInput" placeholder="Simulate customer WhatsApp reply (EN / Hinglish / HI / TA)..." class="flex-1 bg-slate-800 border border-slate-700 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:border-emerald-500" onkeydown="if(event.key==='Enter') sendCustomerSim()" />
+          <button onclick="sendCustomerSim()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm px-3.5 py-1.5 rounded-md">Send as Customer</button>
+        </div>
+        <div id="opsReplyRow" class="hidden flex gap-2">
+          <input id="opsReplyInput" placeholder="Reply as Ops Agent (Human Takeover active)..." class="flex-1 bg-slate-800 border border-amber-500/50 rounded-md px-3 py-1.5 text-sm focus:outline-none" onkeydown="if(event.key==='Enter') sendOpsReply()" />
+          <button onclick="sendOpsReply()" class="bg-amber-600 hover:bg-amber-500 text-white text-sm px-3.5 py-1.5 rounded-md">Send as Ops</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Per-Shipment Timeline -->
+    <section class="lg:col-span-3 flex flex-col overflow-hidden bg-slate-900/30">
+      <div class="px-4 py-3 border-b border-slate-800 font-semibold text-sm">Shipment Timeline & TMS Audit</div>
+      <div id="timelineList" class="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+        <p class="text-slate-500">No shipment selected.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Brand Rules Modal -->
+  <div id="brandsModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 class="font-semibold text-base">Per-Brand Config (Tone, Allowed Actions, Languages)</h2>
+        <button onclick="closeBrandsModal()" class="text-slate-400 hover:text-white text-sm">Close ✕</button>
+      </div>
+      <div id="brandsModalBody" class="space-y-2 max-h-96 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    let currentAwb = null;
+    let currentConv = null;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function loadDashboard() {
+      await Promise.all([loadMetrics(), loadShipments(), loadBrandsFilter()]);
+      if (currentAwb) await selectShipment(currentAwb);
+    }
+
+    async function loadBrandsFilter() {
+      const res = await fetch('/api/ops/brands');
+      const brands = await res.json();
+      const sel = document.getElementById('brandFilter');
+      const prev = sel.value || 'all';
+      sel.innerHTML = '<option value="all">All Brands</option>' + brands.map(b =>
+        `<option value="${escapeHtml(b.name)}">${escapeHtml(b.name)}</option>`
+      ).join('');
+      sel.value = prev;
+    }
+
+    async function openBrandsModal() {
+      const res = await fetch('/api/ops/brands');
+      const brands = await res.json();
+      document.getElementById('brandsModalBody').innerHTML = brands.map(b => `
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+          <div class="font-semibold text-emerald-400">${escapeHtml(b.name)}</div>
+          <div class="text-slate-300 mt-1">Tone: ${escapeHtml(b.tone)}</div>
+          <div class="text-slate-400 mt-0.5">Allowed: ${escapeHtml((b.allowed_actions || []).join(', '))}</div>
+          <div class="text-slate-400 mt-0.5">Languages: ${escapeHtml((b.supported_languages || []).join(', '))}</div>
+        </div>
+      `).join('');
+      document.getElementById('brandsModal').classList.remove('hidden');
+    }
+
+    function closeBrandsModal() {
+      document.getElementById('brandsModal').classList.add('hidden');
+    }
+
+    async function loadMetrics() {
+      const res = await fetch('/api/ops/metrics');
+      const m = await res.json();
+      document.getElementById('mContacted').textContent = m.contacted;
+      document.getElementById('mResolved').textContent = m.resolved;
+      document.getElementById('mRescuedPct').textContent = m.rescued_pct + '%';
+      document.getElementById('mMedianTime').textContent = m.median_time_to_resolve_sec + 's';
+      document.getElementById('mCost').textContent = '₹' + m.cost_per_rescued_inr;
+      document.getElementById('mSaved').textContent = '₹' + m.estimated_savings_inr;
+    }
+
+    async function loadShipments() {
+      const status = document.getElementById('statusFilter').value;
+      const reason = document.getElementById('reasonFilter').value;
+      const brand = document.getElementById('brandFilter').value;
+      const search = document.getElementById('searchInput').value;
+      const qs = new URLSearchParams({ status, reason, brand, search });
+      const res = await fetch('/api/ops/shipments?' + qs.toString());
+      const rows = await res.json();
+      const list = document.getElementById('shipmentList');
+      if (!rows.length) {
+        list.innerHTML = '<div class="p-4 text-xs text-slate-500">No shipments yet. Click Sync TMS NDRs or run evals.</div>';
+        return;
+      }
+      list.innerHTML = rows.map(r => `
+        <button onclick="selectShipment('${escapeHtml(r.awb)}')" class="w-full text-left p-3 hover:bg-slate-900 transition ${currentAwb === r.awb ? 'bg-slate-900 border-l-2 border-emerald-500' : ''}">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-xs font-semibold text-emerald-400">${escapeHtml(r.awb)}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${escapeHtml(r.local_status)}</span>
+          </div>
+          <div class="text-xs text-slate-300 mt-1">${escapeHtml(r.brand || 'Brand')} · ${escapeHtml(r.address_city || '')} · ₹${escapeHtml(r.cod_amount || 0)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(r.reason_code)} ${r.human_takeover ? '· 🧑‍💻 Ops' : ''} ${r.opted_out ? '· 🛑 STOP' : ''}</div>
+        </button>
+      `).join('');
+    }
+
+    async function selectShipment(awb) {
+      currentAwb = awb;
+      const res = await fetch('/api/ops/shipments/' + awb);
+      const data = await res.json();
+      const s = data.shipment;
+      currentConv = data.conversation;
+
+      document.getElementById('activeAwb').textContent = `${s.awb} · ${s.brand || ''}`;
+      document.getElementById('activeMeta').textContent = `${s.reason_code} | ${s.payment_mode} ₹${s.cod_amount} | Lang: ${currentConv ? currentConv.language : 'en'}`;
+      document.getElementById('chatControls').classList.toggle('hidden', !currentConv);
+      document.getElementById('chatComposer').classList.toggle('hidden', !currentConv);
+
+      if (currentConv) {
+        const active = !!currentConv.human_takeover;
+        document.getElementById('takeoverBtn').textContent = active ? 'Release to AI' : 'Human Takeover';
+        document.getElementById('opsReplyRow').classList.toggle('hidden', !active);
+        await loadLanguages(s.brand, currentConv.language);
+      }
+
+      const msgBox = document.getElementById('chatMessages');
+      msgBox.innerHTML = (data.messages || []).map(m => {
+        const isCust = m.sender === 'customer';
+        const isOps = m.sender === 'ops';
+        const align = isCust ? 'justify-start' : 'justify-end';
+        const bubble = isCust
+          ? 'bg-slate-800 text-slate-100 rounded-bl-none'
+          : isOps
+            ? 'bg-amber-700/80 text-white rounded-br-none'
+            : 'bg-emerald-700/90 text-white rounded-br-none';
+        return `
+          <div class="flex ${align}">
+            <div class="max-w-[80%] px-3.5 py-2 rounded-xl text-sm ${bubble}">
+              <div class="text-[10px] opacity-70 mb-0.5 uppercase">${escapeHtml(m.sender)}</div>
+              <div>${escapeHtml(m.text)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      msgBox.scrollTop = msgBox.scrollHeight;
+
+      const tlBox = document.getElementById('timelineList');
+      tlBox.innerHTML = (data.timeline || []).map(t => `
+        <div class="border-l-2 border-slate-700 pl-3 pb-2">
+          <div class="font-semibold text-emerald-400">${escapeHtml(t.event_type)}</div>
+          <div class="text-slate-300 mt-0.5">${escapeHtml(t.summary)}</div>
+          <div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(t.created_at)}</div>
+        </div>
+      `).join('');
+    }
+
+    async function loadLanguages(brand, currentLang) {
+      const qs = brand ? ('?brand=' + encodeURIComponent(brand)) : '';
+      const res = await fetch('/api/languages' + qs);
+      const langs = await res.json();
+      const sel = document.getElementById('langSelect');
+      sel.innerHTML = langs.map(l =>
+        `<option value="${escapeHtml(l.code)}" ${l.code === currentLang ? 'selected' : ''}>${escapeHtml(l.label)}</option>`
+      ).join('');
+      if (currentLang) sel.value = currentLang;
+    }
+
+    async function changeLanguage() {
+      if (!currentConv) return;
+      const lang = document.getElementById('langSelect').value;
+      await fetch(`/api/chat/${currentConv.id}/language`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language: lang })
+      });
+      await loadDashboard();
+    }
+
+    async function sendCustomerSim() {
+      if (!currentConv) return;
+      const input = document.getElementById('simCustomerInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      await fetch(`/api/chat/${currentConv.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      await loadDashboard();
+    }
+
+    async function toggleTakeover() {
+      if (!currentConv) return;
+      await fetch(`/api/ops/conversations/${currentConv.id}/takeover`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !currentConv.human_takeover })
+      });
+      await loadDashboard();
+    }
+
+    async function sendOpsReply() {
+      if (!currentConv) return;
+      const input = document.getElementById('opsReplyInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      await fetch(`/api/ops/conversations/${currentConv.id}/reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      await loadDashboard();
+    }
+
+    async function sendReminder() {
+      if (!currentConv) return;
+      await fetch(`/api/ops/conversations/${currentConv.id}/reminder`, { method: 'POST' });
+      await loadDashboard();
+    }
+
+    async function triggerVoice() {
+      if (!currentConv) return;
+      await fetch(`/api/ops/conversations/${currentConv.id}/voice-fallback`, { method: 'POST' });
+      await loadDashboard();
+    }
+
+    async function syncTMS() {
+      const key = document.getElementById('tmsKeyInput').value.trim();
+      await fetch('/api/ops/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tms_api_key: key || null, max_pages: 1 })
+      });
+      await loadDashboard();
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>
