@@ -7,6 +7,9 @@
 ![Tests](https://img.shields.io/badge/pytest-18%2F18%20passed-22c55e)
 ![Eval](https://img.shields.io/badge/Eval%20Accuracy-300%2F300%20(100%25)-10b981)
 ![Cost](https://img.shields.io/badge/AI%20Cost%2FRescue-%E2%82%B90.15-0ea5e9)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-46E3B7?logo=render&logoColor=white)](https://dellivery-ndr-rescue-xb3o.onrender.com)
+
+**Live Deployment:** https://dellivery-ndr-rescue-xb3o.onrender.com
 
 > **The Problem:** ~18% of D2C COD orders fail on the first delivery attempt, costing brands **₹150–₹200 per RTO**. Manual NDR calling reaches only ~35% of customers—often too late.  
 > **The Solution:** Reach customers on WhatsApp in **English, Hinglish, Hindi (Devanagari), or Tamil**, resolve the delivery issue with deterministic guardrails, and write back idempotently to the TMS.
