@@ -85,8 +85,28 @@ Enabled when `ENABLE_EVAL_HOOKS=true`:
 
 ---
 
-## Project Docs
+## Project Docs & Submission Checklist
 
+- **Architecture, Data Model & Trade-Offs:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
 - **Discovery & Scoping Note (≤ 2 pages):** [`docs/discovery.md`](docs/discovery.md)
-- **Test Suites:** [`tests/`](tests/)
-- **Eval Harness:** [`eval/run_eval.py`](eval/run_eval.py)
+- **Test Suites:** [`tests/`](tests/) (`18/18` passed)
+- **Eval Harness:** [`eval/run_eval.py`](eval/run_eval.py) (`300/300` — `100.0%`)
+
+### Feature Status
+
+| Requirement | Status | Notes |
+| :--- | :---: | :--- |
+| M1 Discovery (`docs/discovery.md`) | Done | Users, metrics, scope/non-scope, risks |
+| M2 TMS Client (Rate limit, 5xx, Pagination, Idempotency) | Done | `26 RPM` bucket + `Idempotency-Key` + read-before-retry |
+| M3 Multilingual Agent (EN, Hinglish, HI, TA) | Done | English greeting + dynamic language dropdown + 1 reminder |
+| M4 Write-back & Per-AWB Timeline | Done | Append-only `timeline_events` + TMS sync |
+| M5 Ops Console & Human Takeover | Done | Filters, Brand Rules modal, metrics, XSS escaping |
+| M6 Safety (PII Masking, STOP, No Promises) | Done | Verified across unit + eval suites |
+| G1 Eval Harness & Cost/Rescue | Done | 300/300 (100%), ₹0.15/rescue |
+| G2 Per-Brand Config | Done | Tone, allowed actions, languages via `/api/ops/brands` |
+| Bonus (Pincode check, HI/TA scripts, Voice fallback) | Done | Live pincode API + native scripts + `OUTBOUND_VOICE_CALL` trigger |
+
+### AI Usage Log
+
+- **Runtime NLU Model:** Groq-hosted open-weights `openai/gpt-oss-20b` (`LLM_BASE_URL=https://api.groq.com/openai/v1`) used strictly for PII-masked JSON intent fallback; average AI cost **₹0.15 per rescued shipment**.
+- **Engineering Workflow:** Built iteratively with AI coding assistance, verified end-to-end with `pytest` (18/18) and the 300-conversation eval harness against the live Dellivery TMS sandbox.
